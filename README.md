@@ -2,7 +2,9 @@
 
 Plataforma analítica e interativa com dados consolidados do **Censo Escolar**, **SAEB**, **SAERS** e indicadores educacionais oficiais da rede pública de ensino do **Rio Grande do Sul**.
 
-🔗 **Acesse o Painel (Homologação):** [https://matheus-bianco.github.io/piloto_unesco/](https://matheus-bianco.github.io/piloto_unesco/)
+🔗 **Acesse o painel (produção, domínio oficial do Estado):** [https://indicadores.educacao.rs.gov.br/](https://indicadores.educacao.rs.gov.br/)
+
+Espelho no GitHub Pages: [https://matheus-bianco.github.io/piloto_unesco/](https://matheus-bianco.github.io/piloto_unesco/)
 
 ---
 
