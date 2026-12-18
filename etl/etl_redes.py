@@ -180,7 +180,7 @@ def main():
                 "Privada = TP_DEPENDENCIA=4 (inclui filantropica). "
                 "Integral disponivel a partir dos anos em que o Censo publica QT_MAT_*_INT. "
                 "esc_tur = escolas com ao menos 1 turma em tempo integral (criterio principal, so de 2023 em diante); "
-                "esc_int = escolas com ao menos 1 matricula em tempo integral (mais amplo, inclui atividade complementar); "
+                "esc_int = escolas com ao menos 1 matricula em tempo integral (mais amplo: criterio do Inep pelo tempo do aluno, 35h semanais somando outras turmas); "
                 "sufixo _<etapa> = mesma contagem restrita a etapa; esc_of_<etapa> = escolas que ofertam a etapa."
             ),
             "gerado_em": datetime.datetime.now().strftime("%Y-%m-%d"),

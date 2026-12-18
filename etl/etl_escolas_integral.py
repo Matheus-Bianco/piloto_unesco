@@ -13,8 +13,10 @@ Criterios (por escola ativa, no ano):
                CRITERIO PRINCIPAL do painel. So existe no Censo a partir de 2023.
   esc_int    = escola com ao menos 1 MATRICULA em tempo integral
                (QT_MAT_INF_INT + QT_MAT_FUND_INT + QT_MAT_MED_INT > 0)
-               Mais amplo: o Censo conta como integral o aluno com 7h ou mais
-               somando atividade complementar, mesmo fora de turma integral.
+               Mais amplo: o Inep mede a matricula integral pelo tempo do ALUNO
+               (35h semanais ou mais, somando turmas de atividade complementar, AEE e
+               itinerario formativo), e a turma integral pela duracao da TURMA (7h diarias).
+               Ver nota do dicionario de dados do Censo (2023 em diante).
   Por etapa (infantil, fund_ai, fund_af, medio):
   esc_of_X   = escolas que ofertam a etapa (matricula > 0)
   esc_tur_X  = escolas com ao menos 1 turma em tempo integral na etapa (2023+)
@@ -190,7 +192,7 @@ def main():
             "campos": CAMPOS,
             "criterios": {
                 "esc_tur": "Escolas com ao menos 1 turma em tempo integral (Infantil, Fundamental ou Medio). Criterio principal; so nos anos de metadata.anos_turma",
-                "esc_int": "Escolas com ao menos 1 matricula em tempo integral (inclui aluno com 7h ou mais somando atividade complementar)",
+                "esc_int": "Escolas com ao menos 1 matricula em tempo integral (criterio do Inep pelo tempo do aluno: 35h semanais ou mais, somando outras turmas)",
                 "esc_of_<etapa>": "Escolas que ofertam a etapa (matricula > 0)",
                 "esc_tur_<etapa>": "Escolas com ao menos 1 turma em tempo integral na etapa (so nos anos de metadata.anos_turma)",
                 "esc_int_<etapa>": "Escolas com ao menos 1 matricula em tempo integral na etapa",

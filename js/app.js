@@ -12896,8 +12896,9 @@ async function renderRedes() {
     // Contagem de ESCOLAS (não de matrículas).
     // Principal: escolas com ao menos uma turma em tempo integral (esc_tur, Censo 2023+),
     // critério que bate com o cadastro de tempo integral da SEDUC.
-    // Secundário: escolas com alguma matrícula integral (esc_int), mais amplo porque o Censo
-    // conta como integral o aluno com 7h ou mais somando atividade complementar.
+    // Secundário: escolas com alguma matrícula integral (esc_int), mais amplo porque o Inep mede
+    // a matrícula integral pelo tempo do aluno (35h semanais ou mais, somando outras turmas),
+    // e não pela duração da turma (nota do dicionário de dados do Censo, 2023 em diante).
     const escSuf = { '': '', mat_infantil: '_infantil', mat_fund_ai: '_fund_ai', mat_fund_af: '_fund_af', mat_medio: '_medio' }[etapaKey || ''];
     const temEscTur = escSuf != null && redes.some(r => anoData[r]?.['esc_tur' + escSuf] != null);
     const temEscInt = escSuf != null && redes.some(r => anoData[r]?.['esc_int' + escSuf] != null);
@@ -12961,7 +12962,7 @@ async function renderRedes() {
                   linhas.push(' Escolas com turma em tempo integral: o Censo só informa a partir de 2023');
                 }
                 if (temEscInt) {
-                  linhas.push(` Escolas com alguma matrícula integral (inclui atividade complementar): ${formatNum(escInt[ctx.dataIndex] || 0)}`);
+                  linhas.push(` Escolas com alguma matrícula integral (Censo, pelo tempo do aluno): ${formatNum(escInt[ctx.dataIndex] || 0)}`);
                 }
                 return linhas;
               },
