@@ -23,6 +23,7 @@ ORDER = [
     "etl_inse.py",
     "etl_icg.py",
     "etl_afd.py",
+    "etl_escolas_integral.py",
     "etl_redes.py",
     "gerar_planilhas_download.py",
 ]

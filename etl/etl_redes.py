@@ -4,6 +4,7 @@ ETL Redes - consolida visao cross-rede a partir dos JSONs ja gerados.
 Gera painel/dados/4_1_redes.json (sem reler microdados).
 
 Fonte: Censo Escolar INEP via 4_1_acesso_*.json + 4_5_docentes_*.json
+       + 4_1_escolas_integral.json (escolas com tempo integral; rodar etl_escolas_integral.py antes)
 """
 import sys, io, json, os, datetime
 
@@ -130,6 +131,9 @@ def main():
         acesso_rede[label] = load_json(f"4_1_acesso_{key}.json")
         doc_rede[label] = load_json(f"4_5_docentes_{key}.json")
 
+    # Contagem de ESCOLAS com tempo integral (gerado por etl_escolas_integral.py)
+    esc_int = (load_json("4_1_escolas_integral.json") or {}).get("por_rede") or {}
+
     anos = sorted(todas["por_dependencia"].keys())
     por_rede = {}
     for ano in anos:
@@ -148,6 +152,8 @@ def main():
                 row["mat_fund_af"] = safe_int(st_rede.get("mat_fund_af"))
             row["docentes"] = docentes_ano(doc_rede[label], ano)
             row.update(oferta_from_acesso(acesso_rede[label], ano))
+            # Escolas com matricula em tempo integral (esc_int, esc_int25, esc_*_<etapa>)
+            row.update((esc_int.get(ano) or {}).get(label) or {})
             # AI/AF sem noturno publicado no Censo — trata como diurno
             if row.get("mat_fund_ai") is not None:
                 row["mat_diurno_fund_ai"] = row["mat_fund_ai"]
@@ -172,7 +178,10 @@ def main():
             "nota": (
                 "Agregado a partir dos JSONs do painel (por_dependencia + serie por rede + docentes). "
                 "Privada = TP_DEPENDENCIA=4 (inclui filantropica). "
-                "Integral disponivel a partir dos anos em que o Censo publica QT_MAT_*_INT."
+                "Integral disponivel a partir dos anos em que o Censo publica QT_MAT_*_INT. "
+                "esc_int = escolas com ao menos 1 matricula em tempo integral; "
+                "esc_int25 = escolas com 25% ou mais das matriculas (Infantil, Fundamental e Medio) em tempo integral; "
+                "sufixo _<etapa> = mesma contagem restrita a etapa; esc_of_<etapa> = escolas que ofertam a etapa."
             ),
             "gerado_em": datetime.datetime.now().strftime("%Y-%m-%d"),
         },
@@ -186,7 +195,7 @@ def main():
     print(f"OK -> {out_path} ({size_kb:.1f} KB)")
     y = por_rede.get("2025") or por_rede[anos[-1]]
     for r, v in y.items():
-        print(f"  {r}: esc={v.get('escolas')} mat={v.get('mat_total')} doc={v.get('docentes')} not={v.get('mat_noturno')} int={v.get('mat_integral')}")
+        print(f"  {r}: esc={v.get('escolas')} mat={v.get('mat_total')} doc={v.get('docentes')} not={v.get('mat_noturno')} int={v.get('mat_integral')} esc_int={v.get('esc_int')}")
 
 if __name__ == "__main__":
     main()
