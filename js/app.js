@@ -12180,6 +12180,7 @@ async function buildRedesPorGeo(redes, anos, munCod, creCod) {
 
   const escInt = await loadEscolasIntegral();
   const escIntCampos = escInt?.metadata?.campos || [];
+  const escIntAnosTurma = escInt?.metadata?.anos_turma || [];
 
   const por_rede = {};
   for (const ano of anos) {
@@ -12197,10 +12198,13 @@ async function buildRedesPorGeo(redes, anos, munCod, creCod) {
       for (const k of ['escolas', 'mat_total', 'mat_infantil', 'mat_fundamental', 'mat_fund_ai', 'mat_fund_af', 'mat_medio', 'mat_eja']) {
         if (row[k] == null) row[k] = 0;
       }
-      // escolas com matrícula em tempo integral (soma dos municípios do recorte)
+      // escolas com tempo integral (soma dos municípios do recorte);
+      // os campos de turma (esc_tur*) só existem nos anos em que o Censo traz a variável
       const escIntMun = escInt?.por_municipio?.[ano]?.[label];
       if (escIntMun) {
+        const temTurma = escIntAnosTurma.includes(String(ano));
         escIntCampos.forEach((campo, i) => {
+          if (!temTurma && campo.startsWith('esc_tur')) return;
           row[campo] = muns.reduce((s, m) => s + (escIntMun[m]?.[i] || 0), 0);
         });
       }
@@ -12410,7 +12414,7 @@ async function renderRedes() {
         <div class="chart-card">
           <div class="chart-title" id="redes-integral-title">Educação Integral por Rede — ${anoSel}${geoSuffix()}</div>
           <div style="height:230px"><canvas id="chart-redes-integral"></canvas></div>
-          <div class="chart-source">${FONTE_CENSO} · Barras: matrículas em tempo integral. Escolas: unidades com ao menos uma matrícula em tempo integral.</div>
+          <div class="chart-source">${FONTE_CENSO} · Barras: matrículas em tempo integral. Escolas: unidades com ao menos uma turma em tempo integral (dado do Censo a partir de 2023).</div>
         </div>
       </div>
 
@@ -12464,7 +12468,7 @@ async function renderRedes() {
                 <td>${v.razao_ap != null ? Number(v.razao_ap).toFixed(1) : '—'}</td>
                 <td>${v.mat_noturno != null ? formatNum(v.mat_noturno) : '—'}</td>
                 <td>${v.mat_integral != null ? formatNum(v.mat_integral) : '—'}</td>
-                <td>${v.esc_int != null ? formatNum(v.esc_int) : '—'}</td>
+                <td>${v.esc_tur != null ? formatNum(v.esc_tur) : '—'}</td>
               </tr>`;
             }).join('')}
             <tr style="font-weight:800;background:#f8fafc">
@@ -12481,11 +12485,11 @@ async function renderRedes() {
               <td>${totDoc ? (totMat / totDoc).toFixed(1) : '—'}</td>
               <td>${formatNum(redes.reduce((s, r) => s + (anoData[r]?.mat_noturno || 0), 0))}</td>
               <td>${(() => { const n = redes.reduce((s, r) => s + (anoData[r]?.mat_integral || 0), 0); return n ? formatNum(n) : '—'; })()}</td>
-              <td>${redes.some(r => anoData[r]?.esc_int != null) ? formatNum(redes.reduce((s, r) => s + (anoData[r]?.esc_int || 0), 0)) : '—'}</td>
+              <td>${redes.some(r => anoData[r]?.esc_tur != null) ? formatNum(redes.reduce((s, r) => s + (anoData[r]?.esc_tur || 0), 0)) : '—'}</td>
             </tr>
           </tbody>
         </table>
-        <div class="chart-source" style="margin-top:8px">${FONTE_CENSO} · Privada inclui escolas filantrópicas (TP_DEPENDENCIA=4). Escolas c/ Integral: unidades com ao menos uma matrícula em tempo integral (Infantil, Fundamental ou Médio).</div>
+        <div class="chart-source" style="margin-top:8px">${FONTE_CENSO} · Privada inclui escolas filantrópicas (TP_DEPENDENCIA=4). Escolas c/ Integral: unidades com ao menos uma turma em tempo integral (Infantil, Fundamental ou Médio), dado do Censo a partir de 2023.</div>
       </div>
     </div>
   `;
@@ -12889,11 +12893,16 @@ async function renderRedes() {
     const integ = redes.map(r => (integKey ? (anoData[r]?.[integKey] || 0) : 0));
     const matBase = redes.map(r => anoData[r]?.[matField] || 0);
 
-    // Escolas com matrícula em tempo integral (contagem de escolas, não de matrículas)
+    // Contagem de ESCOLAS (não de matrículas).
+    // Principal: escolas com ao menos uma turma em tempo integral (esc_tur, Censo 2023+),
+    // critério que bate com o cadastro de tempo integral da SEDUC.
+    // Secundário: escolas com alguma matrícula integral (esc_int), mais amplo porque o Censo
+    // conta como integral o aluno com 7h ou mais somando atividade complementar.
     const escSuf = { '': '', mat_infantil: '_infantil', mat_fund_ai: '_fund_ai', mat_fund_af: '_fund_af', mat_medio: '_medio' }[etapaKey || ''];
+    const temEscTur = escSuf != null && redes.some(r => anoData[r]?.['esc_tur' + escSuf] != null);
     const temEscInt = escSuf != null && redes.some(r => anoData[r]?.['esc_int' + escSuf] != null);
+    const escTur = redes.map(r => (temEscTur ? (anoData[r]?.['esc_tur' + escSuf] || 0) : null));
     const escInt = redes.map(r => (temEscInt ? (anoData[r]?.['esc_int' + escSuf] || 0) : null));
-    const escInt25 = redes.map(r => (temEscInt ? (anoData[r]?.['esc_int25' + escSuf] || 0) : null));
     const escBase = redes.map(r => (escSuf === '' ? (anoData[r]?.escolas || 0) : (anoData[r]?.['esc_of' + escSuf] || 0)));
     const escBaseTxt = etSel ? `que ofertam ${etSel.label}` : 'escolas da rede';
 
@@ -12909,10 +12918,8 @@ async function renderRedes() {
             borderRadius: 4,
           },
           // Séries ocultas: não são desenhadas, existem só para sair no CSV exportado
-          ...(temEscInt ? [
-            { label: 'Escolas com matrícula em tempo integral', data: escInt, hidden: true },
-            { label: 'Escolas com 25% ou mais das matrículas em tempo integral', data: escInt25, hidden: true },
-          ] : []),
+          ...(temEscTur ? [{ label: 'Escolas com turma em tempo integral', data: escTur, hidden: true }] : []),
+          ...(temEscInt ? [{ label: 'Escolas com alguma matrícula em tempo integral', data: escInt, hidden: true }] : []),
         ],
       },
       options: {
@@ -12928,8 +12935,8 @@ async function renderRedes() {
               const base = matBase[ctx.dataIndex] || 0;
               const pct = base ? (100 * v / base) : 0;
               const txt = formatNumChart(v) + ' (' + pct.toFixed(0) + '%)';
-              if (!temEscInt) return txt;
-              const n = escInt[ctx.dataIndex] || 0;
+              if (!temEscTur) return txt;
+              const n = escTur[ctx.dataIndex] || 0;
               return [txt, formatNum(n) + (n === 1 ? ' escola' : ' escolas')];
             },
           },
@@ -12944,21 +12951,26 @@ async function renderRedes() {
                 return ` Matrículas em tempo integral: ${formatNum(v)} (${pct.toFixed(1)}% das matrículas)`;
               },
               afterLabel: (ctx) => {
-                if (!temEscInt) return '';
-                const n = escInt[ctx.dataIndex] || 0;
-                const b = escBase[ctx.dataIndex] || 0;
-                const pctEsc = b ? ` de ${formatNum(b)} ${escBaseTxt} (${(100 * n / b).toFixed(1)}%)` : '';
-                return [
-                  ` Escolas com matrícula integral: ${formatNum(n)}${pctEsc}`,
-                  ` Com 25% ou mais das matrículas em integral: ${formatNum(escInt25[ctx.dataIndex] || 0)}`,
-                ];
+                const linhas = [];
+                if (temEscTur) {
+                  const n = escTur[ctx.dataIndex] || 0;
+                  const b = escBase[ctx.dataIndex] || 0;
+                  const pctEsc = b ? ` de ${formatNum(b)} ${escBaseTxt} (${(100 * n / b).toFixed(1)}%)` : '';
+                  linhas.push(` Escolas com turma em tempo integral: ${formatNum(n)}${pctEsc}`);
+                } else if (temEscInt) {
+                  linhas.push(' Escolas com turma em tempo integral: o Censo só informa a partir de 2023');
+                }
+                if (temEscInt) {
+                  linhas.push(` Escolas com alguma matrícula integral (inclui atividade complementar): ${formatNum(escInt[ctx.dataIndex] || 0)}`);
+                }
+                return linhas;
               },
             },
           },
         },
         scales: {
           ...CHART_DEFAULTS.scales,
-          y: { ...CHART_DEFAULTS.scales.y, suggestedMax: Math.max(...integ, 1) * (temEscInt ? 1.32 : 1.22), ticks: { callback: v => formatNumChart(v) } },
+          y: { ...CHART_DEFAULTS.scales.y, suggestedMax: Math.max(...integ, 1) * (temEscTur ? 1.32 : 1.22), ticks: { callback: v => formatNumChart(v) } },
         },
       },
     }));

@@ -8,14 +8,22 @@ Gera dados/4_1_escolas_integral.json, usado pela Visao por Redes:
   - por_municipio  -> lido pelo frontend quando ha filtro de CRE ou municipio
 
 Criterios (por escola ativa, no ano):
-  esc_int    = escola com ao menos 1 matricula em tempo integral
+  esc_tur    = escola com ao menos 1 TURMA em tempo integral
+               (QT_TUR_INF_INT + QT_TUR_FUND_INT + QT_TUR_MED_INT > 0)
+               CRITERIO PRINCIPAL do painel. So existe no Censo a partir de 2023.
+  esc_int    = escola com ao menos 1 MATRICULA em tempo integral
                (QT_MAT_INF_INT + QT_MAT_FUND_INT + QT_MAT_MED_INT > 0)
-  esc_int25  = escola em que 25% ou mais das matriculas de Infantil, Fundamental
-               e Medio estao em tempo integral
+               Mais amplo: o Censo conta como integral o aluno com 7h ou mais
+               somando atividade complementar, mesmo fora de turma integral.
   Por etapa (infantil, fund_ai, fund_af, medio):
-  esc_of_X    = escolas que ofertam a etapa (matricula > 0)
-  esc_int_X   = escolas com ao menos 1 matricula integral na etapa
-  esc_int25_X = escolas com 25% ou mais das matriculas da etapa em tempo integral
+  esc_of_X   = escolas que ofertam a etapa (matricula > 0)
+  esc_tur_X  = escolas com ao menos 1 turma em tempo integral na etapa (2023+)
+  esc_int_X  = escolas com ao menos 1 matricula integral na etapa
+
+Por que o criterio de turma: contraste feito em dez/2026 com o datalake da SEDUC-RS
+(turmas de turno Integral, rede estadual) deu 222/304/393 escolas em 2023/2024/2025,
+contra 224/301/386 pelo criterio de turma do Censo (mesmas escolas em mais de 97% dos
+casos). O criterio de matricula dava 656/696/940.
 
 Mesmo universo do etl_censo_escolar.py: RS, escolas em atividade, todas as redes.
 Fonte: Microdados do Censo Escolar (INEP) 2010-2024 + Tabelas 2025.
@@ -36,24 +44,26 @@ MICRO_DIR = os.path.join(BASE, "00. Bases de Dados", "01. Acesso e Matrículas (
 
 CO_UF_RS = 43
 DEP_MAP = {1: "Federal", 2: "Estadual", 3: "Municipal", 4: "Privada"}
-LIMIAR = 0.25
 
 COLS_ID = ["CO_UF", "CO_MUNICIPIO", "CO_ENTIDADE", "TP_DEPENDENCIA", "TP_SITUACAO_FUNCIONAMENTO"]
 COLS_MAT = ["QT_MAT_INF", "QT_MAT_FUND", "QT_MAT_FUND_AI", "QT_MAT_FUND_AF", "QT_MAT_MED"]
 COLS_INT = ["QT_MAT_INF_INT", "QT_MAT_FUND_INT", "QT_MAT_FUND_AI_INT", "QT_MAT_FUND_AF_INT", "QT_MAT_MED_INT"]
+# Turmas em tempo integral: so a partir de 2023 (em 2025 ficam na Tabela_Turma)
+COLS_TUR = ["QT_TUR_INF_INT", "QT_TUR_FUND_INT", "QT_TUR_FUND_AI_INT", "QT_TUR_FUND_AF_INT", "QT_TUR_MED_INT"]
 
-# sufixo da etapa -> (coluna de matricula, coluna de matricula integral)
+# sufixo da etapa -> (coluna de matricula, coluna de matricula integral, coluna de turma integral)
 ETAPAS = {
-    "infantil": ("QT_MAT_INF", "QT_MAT_INF_INT"),
-    "fund_ai": ("QT_MAT_FUND_AI", "QT_MAT_FUND_AI_INT"),
-    "fund_af": ("QT_MAT_FUND_AF", "QT_MAT_FUND_AF_INT"),
-    "medio": ("QT_MAT_MED", "QT_MAT_MED_INT"),
+    "infantil": ("QT_MAT_INF", "QT_MAT_INF_INT", "QT_TUR_INF_INT"),
+    "fund_ai": ("QT_MAT_FUND_AI", "QT_MAT_FUND_AI_INT", "QT_TUR_FUND_AI_INT"),
+    "fund_af": ("QT_MAT_FUND_AF", "QT_MAT_FUND_AF_INT", "QT_TUR_FUND_AF_INT"),
+    "medio": ("QT_MAT_MED", "QT_MAT_MED_INT", "QT_TUR_MED_INT"),
 }
 
 # Ordem dos valores nos vetores de por_municipio
-CAMPOS = ["esc_int", "esc_int25"]
+CAMPOS = ["esc_tur", "esc_int"]
 for _suf in ETAPAS:
-    CAMPOS += [f"esc_of_{_suf}", f"esc_int_{_suf}", f"esc_int25_{_suf}"]
+    CAMPOS += [f"esc_of_{_suf}", f"esc_tur_{_suf}", f"esc_int_{_suf}"]
+CAMPOS_TUR = [c for c in CAMPOS if c.startswith("esc_tur")]
 
 
 def ler_ano(ano: int) -> pd.DataFrame:
@@ -62,6 +72,7 @@ def ler_ano(ano: int) -> pd.DataFrame:
     if ano == 2025:
         f_escola = os.path.join(MICRO_DIR, "Tabela_Escola_2025.csv")
         f_mat = os.path.join(MICRO_DIR, "Tabela_Matricula_2025.csv")
+        f_tur = os.path.join(MICRO_DIR, "Tabela_Turma_2025.csv")
         if not (os.path.exists(f_escola) and os.path.exists(f_mat)):
             print("  [AVISO] Tabelas 2025 ausentes")
             return pd.DataFrame()
@@ -71,13 +82,21 @@ def ler_ano(ano: int) -> pd.DataFrame:
         use = ["CO_ENTIDADE"] + [c for c in COLS_MAT + COLS_INT if c in h.columns]
         df_m = pd.read_csv(f_mat, sep=";", encoding="latin-1", usecols=use)
         df = df_e.merge(df_m, on="CO_ENTIDADE", how="inner")
+        if os.path.exists(f_tur):
+            h = pd.read_csv(f_tur, sep=";", encoding="latin-1", nrows=0)
+            use = [c for c in COLS_TUR if c in h.columns]
+            if len(use) == len(COLS_TUR):
+                df_t = pd.read_csv(f_tur, sep=";", encoding="latin-1", usecols=["CO_ENTIDADE"] + use)
+                # A Tabela_Turma e agregada por escola (1 linha por CO_ENTIDADE)
+                df_t = df_t.groupby("CO_ENTIDADE", as_index=False)[use].sum()
+                df = df.merge(df_t, on="CO_ENTIDADE", how="left")
     else:
         matches = glob.glob(os.path.join(MICRO_DIR, f"microdados_ed_basica_{ano}.*"))
         if not matches:
             print(f"  [AVISO] Microdados {ano} ausentes")
             return pd.DataFrame()
         h = pd.read_csv(matches[0], sep=";", encoding="latin-1", nrows=0)
-        use = [c for c in COLS_ID + COLS_MAT + COLS_INT if c in h.columns]
+        use = [c for c in COLS_ID + COLS_MAT + COLS_INT + COLS_TUR if c in h.columns]
         df = pd.read_csv(matches[0], sep=";", encoding="latin-1", usecols=use)
         df = df[(df["CO_UF"] == CO_UF_RS) & (df["TP_SITUACAO_FUNCIONAMENTO"] == 1)]
 
@@ -85,23 +104,28 @@ def ler_ano(ano: int) -> pd.DataFrame:
     if faltam:
         print(f"  [AVISO] {ano}: sem colunas de tempo integral {faltam} - ano ignorado")
         return pd.DataFrame()
-    for c in COLS_MAT + COLS_INT:
+    tem_tur = all(c in df.columns for c in COLS_TUR)
+    for c in COLS_MAT + COLS_INT + (COLS_TUR if tem_tur else []):
         df[c] = df[c].fillna(0).astype(int)
-    print(f"  {ano}: {len(df)} escolas ({time.time() - t0:.1f}s)")
+    print(f"  {ano}: {len(df)} escolas ({time.time() - t0:.1f}s)" + ("" if tem_tur else " - sem turmas integrais no Censo"))
     return df
 
 
 def marcar(df: pd.DataFrame) -> pd.DataFrame:
-    """Cria uma coluna 0/1 por campo de CAMPOS."""
+    """Cria uma coluna 0/1 por campo de CAMPOS (campos de turma ficam 0 quando o ano nao tem a variavel)."""
+    tem_tur = all(c in df.columns for c in COLS_TUR)
     out = df[["CO_MUNICIPIO", "TP_DEPENDENCIA"]].copy()
     int_tot = df["QT_MAT_INF_INT"] + df["QT_MAT_FUND_INT"] + df["QT_MAT_MED_INT"]
-    reg_tot = df["QT_MAT_INF"] + df["QT_MAT_FUND"] + df["QT_MAT_MED"]
     out["esc_int"] = (int_tot > 0).astype(int)
-    out["esc_int25"] = ((int_tot > 0) & (int_tot >= LIMIAR * reg_tot)).astype(int)
-    for suf, (c_mat, c_int) in ETAPAS.items():
+    if tem_tur:
+        tur_tot = df["QT_TUR_INF_INT"] + df["QT_TUR_FUND_INT"] + df["QT_TUR_MED_INT"]
+        out["esc_tur"] = (tur_tot > 0).astype(int)
+    else:
+        out["esc_tur"] = 0
+    for suf, (c_mat, c_int, c_tur) in ETAPAS.items():
         out[f"esc_of_{suf}"] = (df[c_mat] > 0).astype(int)
         out[f"esc_int_{suf}"] = (df[c_int] > 0).astype(int)
-        out[f"esc_int25_{suf}"] = ((df[c_int] > 0) & (df[c_int] >= LIMIAR * df[c_mat])).astype(int)
+        out[f"esc_tur_{suf}"] = (df[c_tur] > 0).astype(int) if tem_tur else 0
     out["_mat_int"] = int_tot
     return out
 
@@ -128,18 +152,24 @@ def conferir_com_acesso(mat_int_rede: dict) -> None:
 def main():
     print("=== ETL Escolas com Tempo Integral ===")
     por_rede, por_municipio, mat_int_rede = {}, {}, {}
-    anos = []
+    anos, anos_turma = [], []
     for ano in range(2010, 2026):
         df = ler_ano(ano)
         if df.empty:
             continue
         ano_key = str(ano)
         anos.append(ano_key)
+        tem_tur = all(c in df.columns for c in COLS_TUR)
+        if tem_tur:
+            anos_turma.append(ano_key)
         m = marcar(df)
         por_rede[ano_key], por_municipio[ano_key], mat_int_rede[ano_key] = {}, {}, {}
         for dep, label in DEP_MAP.items():
             md = m[m["TP_DEPENDENCIA"] == dep]
-            por_rede[ano_key][label] = {c: int(md[c].sum()) for c in CAMPOS}
+            # por_rede: campos de turma so entram nos anos em que o Censo traz a variavel
+            por_rede[ano_key][label] = {
+                c: int(md[c].sum()) for c in CAMPOS if tem_tur or c not in CAMPOS_TUR
+            }
             mat_int_rede[ano_key][label] = int(md["_mat_int"].sum())
             g = md.groupby("CO_MUNICIPIO")[CAMPOS].sum()
             g = g[g.sum(axis=1) > 0]
@@ -151,20 +181,24 @@ def main():
 
     out = {
         "metadata": {
-            "titulo": "Escolas com matricula em tempo integral por rede - RS",
+            "titulo": "Escolas com tempo integral por rede - RS",
             "fonte": "INEP - Censo Escolar da Educacao Basica (microdados)",
             "abrangencia": "Rio Grande do Sul - escolas em atividade, todas as dependencias administrativas",
             "anos": anos,
+            "anos_turma": anos_turma,
             "redes": list(DEP_MAP.values()),
             "campos": CAMPOS,
             "criterios": {
-                "esc_int": "Escolas com ao menos 1 matricula em tempo integral (Infantil, Fundamental ou Medio)",
-                "esc_int25": "Escolas com 25% ou mais das matriculas de Infantil, Fundamental e Medio em tempo integral",
+                "esc_tur": "Escolas com ao menos 1 turma em tempo integral (Infantil, Fundamental ou Medio). Criterio principal; so nos anos de metadata.anos_turma",
+                "esc_int": "Escolas com ao menos 1 matricula em tempo integral (inclui aluno com 7h ou mais somando atividade complementar)",
                 "esc_of_<etapa>": "Escolas que ofertam a etapa (matricula > 0)",
+                "esc_tur_<etapa>": "Escolas com ao menos 1 turma em tempo integral na etapa (so nos anos de metadata.anos_turma)",
                 "esc_int_<etapa>": "Escolas com ao menos 1 matricula em tempo integral na etapa",
-                "esc_int25_<etapa>": "Escolas com 25% ou mais das matriculas da etapa em tempo integral",
             },
-            "nota": "por_municipio: vetor de inteiros na ordem de metadata.campos; municipios sem escola na rede sao omitidos.",
+            "nota": (
+                "por_municipio: vetor de inteiros na ordem de metadata.campos; municipios sem escola na rede sao omitidos. "
+                "Nos anos fora de metadata.anos_turma os campos esc_tur* valem 0 no vetor e devem ser ignorados."
+            ),
             "gerado_em": datetime.datetime.now().strftime("%Y-%m-%d"),
         },
         "por_rede": por_rede,
@@ -175,10 +209,14 @@ def main():
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
     print(f"OK -> {out_path} ({os.path.getsize(out_path) / 1024:.1f} KB)")
+    print(f"  Anos com turmas integrais no Censo: {', '.join(anos_turma) or 'nenhum'}")
+    for ano in anos_turma:
+        v = por_rede[ano]["Estadual"]
+        print(f"  {ano} Estadual: com turma integral={v['esc_tur']} | com matricula integral={v['esc_int']}")
     ult = anos[-1]
     for label, v in por_rede[ult].items():
-        print(f"  {ult} {label}: com integral={v['esc_int']} | 25%+={v['esc_int25']} | "
-              f"inf={v['esc_int_infantil']} ai={v['esc_int_fund_ai']} af={v['esc_int_fund_af']} med={v['esc_int_medio']}")
+        print(f"  {ult} {label}: turma integral={v.get('esc_tur')} | matricula integral={v['esc_int']} | "
+              f"turma por etapa: inf={v.get('esc_tur_infantil')} ai={v.get('esc_tur_fund_ai')} af={v.get('esc_tur_fund_af')} med={v.get('esc_tur_medio')}")
 
 
 if __name__ == "__main__":

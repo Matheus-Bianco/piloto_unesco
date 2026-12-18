@@ -81,7 +81,7 @@ A tabela abaixo descreve a responsabilidade de cada script ETL, os arquivos de e
 | **`etl/etl_inse.py`** | Planilhas do INSE (INEP). | `4_7_inse_[rede].json` | INSE |
 | **`etl/etl_icg.py`** | Planilhas do ICG (INEP). | `4_8_icg_[rede].json` | Complexidade de Gestão |
 | **`etl/etl_afd.py`** | Planilhas do AFD (INEP). | `4_9_afd_[rede].json` | Formação Docente (AFD) |
-| **`etl/etl_escolas_integral.py`** | Microdados do Censo Escolar (2010 a 2024) e Tabelas de 2025. Conta escolas com matrícula em tempo integral, por rede, etapa e município. | `4_1_escolas_integral.json` | Visão por Redes |
+| **`etl/etl_escolas_integral.py`** | Microdados do Censo Escolar (2010 a 2024) e Tabelas de 2025. Conta escolas com turma em tempo integral (critério principal, Censo 2023 em diante) e com matrícula em tempo integral, por rede, etapa e município. | `4_1_escolas_integral.json` | Visão por Redes |
 | **`etl/etl_redes.py`** | Consolida JSONs já gerados (cross-rede), incluindo `4_1_escolas_integral.json`. | `4_1_redes.json` | Visão por Redes |
 | **`etl/gerar_planilhas_download.py`** | Lê os JSONs do painel. | `dados/downloads/*.xlsx` + `manifest.json` | Central de Dados |
 | **`etl/run_etl_all.py`** | Orquestra a sequência completa acima. | — | Manutenção |
